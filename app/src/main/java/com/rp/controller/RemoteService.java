@@ -80,7 +80,7 @@ public class RemoteService extends Service {
     private void beacon() {
         try(DatagramSocket ds=new DatagramSocket()) {
             ds.setBroadcast(true);
-            while(!isDestroyed()) {
+            while(!Thread.currentThread().isInterrupted()) {
                 String name=android.os.Build.MODEL;
                 byte[] b=("LANREMOTE|"+name).getBytes("UTF-8");
                 ds.send(new DatagramPacket(b,b.length,InetAddress.getByName("255.255.255.255"),DISCOVERY));
