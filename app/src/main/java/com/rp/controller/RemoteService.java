@@ -7,6 +7,8 @@ import android.hardware.display.*;
 import android.media.*;
 import android.media.projection.*;
 import android.os.*;
+import android.util.DisplayMetrics;
+import android.content.pm.ServiceInfo;
 import java.io.*;
 import java.net.*;
 import java.nio.*;
@@ -96,10 +98,10 @@ public class RemoteService extends Service {
             if(!hello.startsWith("HELLO|")) { s.close(); return; }
 
             if(!allowed.contains(ip)) {
+                getSharedPreferences("auth",0).edit().putString("pending_ip",ip).apply();
+                showApprovalNotification(ip);
                 o.writeUTF("AUTH_REQUIRED"); o.flush();
                 s.close();
-                // Authorization is intentionally not automatic: the owner must add the IP
-                // from the Target screen in a later UI step.
                 return;
             }
 
@@ -112,6 +114,25 @@ public class RemoteService extends Service {
         } catch(Exception ignored) {
             try{s.close();}catch(Exception e){}
         }
+    }
+
+    private void showApprovalNotification(String ip) {
+        try {
+            Intent open = new Intent(this, MainActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(this, 55, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification n = new Notification.Builder(this,"lan_remote")
+                    .setContentTitle("LAN Remote: yangi ruxsat so‘rovi")
+                    .setContentText(ip + " ulanishni so‘radi. Bosing va ruxsat bering.")
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true).build();
+            if (Build.VERSION.SDK_INT < 33 ||
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                getSystemService(NotificationManager.class).notify(55,n);
+            }
+        } catch(Exception ignored) {}
     }
 
     private void handleCommand(String cmd) {
