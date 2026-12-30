@@ -25,6 +25,8 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status;
     private ImageView screenView;
+    private float downX, downY;
+    private long downAt;
     private final List<String> devices = new ArrayList<>();
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private Socket socket;
@@ -223,12 +225,24 @@ public class MainActivity extends Activity {
         home.setOnClickListener(v -> send("HOME"));
         disconnect.setOnClickListener(v -> closeConnection());
         screenView.setOnTouchListener(new View.OnTouchListener() {
-            public boolean onTouch(View v, android.view.MotionEvent e) {
+            public boolean onTouch(View v, MotionEvent e) {
                 if (!connected) return false;
-                float x=e.getX()/Math.max(1f,v.getWidth());
-                float y=e.getY()/Math.max(1f,v.getHeight());
-                String a=e.getAction()==MotionEvent.ACTION_DOWN?"DOWN":e.getAction()==MotionEvent.ACTION_UP?"UP":"MOVE";
-                if ("DOWN".equals(a)||"UP".equals(a)) send("TOUCH|"+x+"|"+y+"|"+a);
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getX(); downY = e.getY(); downAt = System.currentTimeMillis();
+                    return true;
+                }
+                if (e.getAction() == MotionEvent.ACTION_UP) {
+                    float dx=e.getX()-downX, dy=e.getY()-downY;
+                    float w=Math.max(1f,v.getWidth()), h=Math.max(1f,v.getHeight());
+                    float x=Math.max(0f,Math.min(1f,downX/w)), y=Math.max(0f,Math.min(1f,downY/h));
+                    if (Math.abs(dx)>40 || Math.abs(dy)>40) {
+                        float x2=Math.max(0f,Math.min(1f,e.getX()/w)), y2=Math.max(0f,Math.min(1f,e.getY()/h));
+                        send("SWIPE|"+x+"|"+y+"|"+x2+"|"+y2);
+                    } else {
+                        send("TOUCH|"+x+"|"+y+"|CLICK");
+                    }
+                    return true;
+                }
                 return true;
             }
         });
