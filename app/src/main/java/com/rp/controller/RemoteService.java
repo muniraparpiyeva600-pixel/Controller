@@ -146,6 +146,11 @@ public class RemoteService extends Service {
                 String[] p=cmd.split("\\|");
                 float x=Float.parseFloat(p[1]), y=Float.parseFloat(p[2]);
                 if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.tap(x,y);
+            } else if(cmd.startsWith("SWIPE|")) {
+                String[] p=cmd.split("\\|");
+                float x1=Float.parseFloat(p[1]), y1=Float.parseFloat(p[2]);
+                float x2=Float.parseFloat(p[3]), y2=Float.parseFloat(p[4]);
+                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.swipe(x1,y1,x2,y2);
             }
         } catch(Exception ignored) {}
     }
