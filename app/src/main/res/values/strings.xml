@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LAN Remote</string>
+    <string name="accessibility_service_description">Allows the owner of this device to control touch gestures from an approved LAN Remote controller.</string>
+    <string name="accessibility_service_label">LAN Remote Control</string>
+</resources>
