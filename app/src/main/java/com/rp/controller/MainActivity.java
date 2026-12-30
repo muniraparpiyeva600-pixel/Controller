@@ -161,7 +161,29 @@ public class MainActivity extends Activity {
                 output.writeUTF("HELLO|" + getLocalIp());
                 output.flush();
                 String response = input.readUTF();
-                if (!"OK".equals(response)) throw new IOException("Target ruxsat bermadi. IP uchun doimiy ruxsat berilmagan.");
+                if ("AUTH_REQUIRED".equals(response)) {
+                    runOnUiThread(() -> status.setText("⏳ Target telefonda ruxsat oynasini tasdiqlang..."));
+                    try { socket.close(); } catch (Exception ignored) {}
+                    // Targetda "Doim ruxsat berish" bosilgach, avtomatik qayta urinadi.
+                    for (int attempt = 0; attempt < 30; attempt++) {
+                        Thread.sleep(1000);
+                        try {
+                            socket = new Socket();
+                            socket.connect(new InetSocketAddress(ip,5050),2000);
+                            input = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+                            output = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+                            output.writeUTF("HELLO|" + getLocalIp());
+                            output.flush();
+                            response = input.readUTF();
+                            if ("OK".equals(response)) break;
+                            socket.close();
+                        } catch (Exception retryError) {
+                            try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+                        }
+                        if (attempt == 29) throw new IOException("Target telefonda ruxsat berilgandan keyin qayta urinib ko‘ring.");
+                    }
+                }
+                if (!"OK".equals(response)) throw new IOException("Target ruxsat bermadi.");
                 connected = true;
                 runOnUiThread(this::showRemoteScreen);
                 receiveFrames();
