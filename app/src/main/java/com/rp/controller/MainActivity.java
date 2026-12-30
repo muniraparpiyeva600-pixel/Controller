@@ -7,6 +7,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.media.projection.MediaProjectionManager;
+import android.media.projection.MediaProjectionConfig;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -88,7 +89,13 @@ public class MainActivity extends Activity {
 
     private void requestCapture() {
         MediaProjectionManager mpm = (MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+        if (Build.VERSION.SDK_INT >= 34) {
+            // Android 14+ can default to app-window sharing. Force the full display.
+            MediaProjectionConfig config = MediaProjectionConfig.createConfigForDefaultDisplay();
+            startActivityForResult(mpm.createScreenCaptureIntent(config), REQ_CAPTURE);
+        } else {
+            startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
+        }
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
