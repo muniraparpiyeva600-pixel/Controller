@@ -237,6 +237,28 @@ public class MainActivity extends Activity {
         showController();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        checkPendingApproval();
+    }
+
+    private void checkPendingApproval() {
+        String ip = getSharedPreferences("auth",0).getString("pending_ip","");
+        if (ip == null || ip.isEmpty()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Yangi boshqaruvchi")
+                .setMessage(ip + " ushbu telefonni boshqarishga ruxsat so‘radi. Faqat o‘zingiz ishonadigan qurilma bo‘lsa, doim ruxsat bering.")
+                .setPositiveButton("Doim ruxsat berish", (d,w) -> {
+                    getSharedPreferences("auth",0).edit()
+                            .putString("allowed", ip)
+                            .remove("pending_ip").apply();
+                    Toast.makeText(this,"Ruxsat berildi: "+ip,Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Rad etish", (d,w) ->
+                        getSharedPreferences("auth",0).edit().remove("pending_ip").apply())
+                .show();
+    }
+
     @Override protected void onDestroy() {
         connected=false;
         try { if(socket!=null) socket.close(); } catch(Exception ignored) {}
