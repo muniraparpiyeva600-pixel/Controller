@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private DataInputStream input;
     private DataOutputStream output;
     private volatile boolean connected = false;
+    private volatile long receivedFrames = 0;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -255,11 +256,20 @@ public class MainActivity extends Activity {
                 if(n<=0 || n>2_000_000) throw new IOException("Noto‘g‘ri frame");
                 byte[] data=new byte[n]; input.readFully(data);
                 Bitmap bm=android.graphics.BitmapFactory.decodeByteArray(data,0,n);
-                if(bm!=null) runOnUiThread(() -> { if(screenView!=null) screenView.setImageBitmap(bm); });
+                if(bm==null) throw new IOException("JPEG decode failed: "+n+" bytes");
+                receivedFrames++;
+                final Bitmap frame=bm;
+                final long count=receivedFrames;
+                runOnUiThread(() -> {
+                    if(screenView!=null) {
+                        screenView.setImageBitmap(frame);
+                        if(status!=null) status.setText("🟢 Ulangan • FRAME: "+count+" • "+n+" bytes");
+                    }
+                });
             }
         } catch(Exception e) {
             connected=false;
-            runOnUiThread(() -> { if(status!=null) status.setText("Ulanish uzildi."); });
+            runOnUiThread(() -> { if(status!=null) status.setText("Ulanish uzildi: frame qabul qilish to‘xtadi."); });
         }
     }
 
