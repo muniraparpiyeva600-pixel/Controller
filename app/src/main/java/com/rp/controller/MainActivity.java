@@ -262,7 +262,7 @@ public class MainActivity extends Activity {
 
     private float[] viewToImageNormalized(View v, float vx, float vy) {
         if (remoteImageWidth <= 0 || remoteImageHeight <= 0) {
-            return new float[]{Math.max(0f, Math.min(1f, vx / Math.max(1f, v.getWidth())), Math.max(0f, Math.min(1f, vy / Math.max(1f, v.getHeight())))};
+            return new float[]{Math.max(0f, Math.min(1f, vx / Math.max(1f, v.getWidth()))), Math.max(0f, Math.min(1f, vy / Math.max(1f, v.getHeight())))};
         }
         float vw=v.getWidth(), vh=v.getHeight();
         float scale=Math.min(vw/remoteImageWidth, vh/remoteImageHeight);
