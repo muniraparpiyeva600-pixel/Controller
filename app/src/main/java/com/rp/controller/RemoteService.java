@@ -97,6 +97,7 @@ public class RemoteService extends Service {
             String hello=in.readUTF();
             if(!hello.startsWith("HELLO|")) { s.close(); return; }
 
+            loadAllowed();
             if(!allowed.contains(ip)) {
                 getSharedPreferences("auth",0).edit().putString("pending_ip",ip).apply();
                 showApprovalNotification(ip);
