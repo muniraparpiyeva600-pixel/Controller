@@ -10,12 +10,21 @@ public class RemoteAccessibilityService extends AccessibilityService {
     public static RemoteAccessibilityService instance;
 
     @Override public void onServiceConnected() {
-        instance = this;
         super.onServiceConnected();
+        instance = this;
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
-    @Override public void onInterrupt() {}
+    @Override public void onInterrupt() {
+        // Android may interrupt the accessibility service; commands will be ignored until it reconnects.
+    }
+
+    @Override public void onDestroy() {
+        if (instance == this) instance = null;
+        super.onDestroy();
+    }
+
+    public boolean isReady() { return instance == this; }
 
     public void tap(float nx, float ny) {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
