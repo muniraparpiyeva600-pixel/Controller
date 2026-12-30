@@ -173,20 +173,26 @@ public class RemoteService extends Service {
         captureThread.start();
         captureHandler = new Handler(captureThread.getLooper());
 
-        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,3);
-        display=projection.createVirtualDisplay(
-                "LANRemote",
-                w,h,dm.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                reader.getSurface(),null,captureHandler);
+        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);
 
+        // Callbackni virtual display yaratilishidan OLDIN ro‘yxatdan o‘tkazamiz.
         projection.registerCallback(new MediaProjection.Callback() {
             @Override public void onStop() {
                 try { if (display != null) display.release(); } catch (Exception ignored) {}
+                display = null;
             }
         }, captureHandler);
 
         reader.setOnImageAvailableListener(this::sendFrame, captureHandler);
+
+        int flags = DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR
+                | DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION;
+
+        display=projection.createVirtualDisplay(
+                "LANRemote",
+                w,h,dm.densityDpi,
+                flags,
+                reader.getSurface(),null,captureHandler);
     }
 
     private void sendFrame(ImageReader r) {
@@ -216,8 +222,16 @@ public class RemoteService extends Service {
             ByteArrayOutputStream baos=new ByteArrayOutputStream();
             bm.compress(Bitmap.CompressFormat.JPEG,55,baos);
             byte[] bytes=baos.toByteArray();
-            if(bytes.length<2000000) {
-                synchronized(this) { out.writeInt(bytes.length); out.write(bytes); out.flush(); }
+            if(bytes.length > 0 && bytes.length < 2000000) {
+                DataOutputStream targetOut = out;
+                Socket targetClient = client;
+                if (targetOut != null && targetClient != null && !targetClient.isClosed()) {
+                    synchronized(this) {
+                        targetOut.writeInt(bytes.length);
+                        targetOut.write(bytes);
+                        targetOut.flush();
+                    }
+                }
             }
             bm.recycle();
         } catch(Exception e) {
