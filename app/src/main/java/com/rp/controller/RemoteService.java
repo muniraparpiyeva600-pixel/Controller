@@ -22,6 +22,8 @@ public class RemoteService extends Service {
     private ImageReader reader;
     private ServerSocket server;
     private ExecutorService pool=Executors.newCachedThreadPool();
+    private HandlerThread captureThread;
+    private Handler captureHandler;
     private volatile Socket client;
     private volatile DataOutputStream out;
     private final Set<String> allowed = Collections.synchronizedSet(new HashSet<>());
@@ -162,10 +164,29 @@ public class RemoteService extends Service {
         DisplayMetrics dm=getResources().getDisplayMetrics();
         int w=Math.min(dm.widthPixels,900);
         int h=Math.min(dm.heightPixels,1600);
-        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);
-        display=projection.createVirtualDisplay("LANRemote",w,h,dm.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,null);
-        reader.setOnImageAvailableListener(r -> sendFrame(r),null);
+        if (w <= 0 || h <= 0) return;
+
+        if (captureThread != null) {
+            try { captureThread.quitSafely(); } catch (Exception ignored) {}
+        }
+        captureThread = new HandlerThread("LANRemoteCapture");
+        captureThread.start();
+        captureHandler = new Handler(captureThread.getLooper());
+
+        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,3);
+        display=projection.createVirtualDisplay(
+                "LANRemote",
+                w,h,dm.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.getSurface(),null,captureHandler);
+
+        projection.registerCallback(new MediaProjection.Callback() {
+            @Override public void onStop() {
+                try { if (display != null) display.release(); } catch (Exception ignored) {}
+            }
+        }, captureHandler);
+
+        reader.setOnImageAvailableListener(this::sendFrame, captureHandler);
     }
 
     private void sendFrame(ImageReader r) {
@@ -178,10 +199,20 @@ public class RemoteService extends Service {
             ByteBuffer buf=p.getBuffer();
             int width=image.getWidth(), height=image.getHeight();
             int pixelStride=p.getPixelStride(), rowStride=p.getRowStride();
-            int rowPadding=rowStride-pixelStride*width;
-            Bitmap bm=Bitmap.createBitmap(width+rowPadding/pixelStride,height,Bitmap.Config.ARGB_8888);
-            bm.copyPixelsFromBuffer(buf);
-            if(bm.getWidth()!=width) bm=Bitmap.createBitmap(bm,0,0,width,height);
+
+            if (width <= 0 || height <= 0 || pixelStride <= 0) return;
+
+            int rowPadding=Math.max(0,rowStride-pixelStride*width);
+            Bitmap raw=Bitmap.createBitmap(
+                    width + rowPadding/pixelStride,
+                    height,
+                    Bitmap.Config.ARGB_8888);
+            raw.copyPixelsFromBuffer(buf);
+            Bitmap bm = raw;
+            if (raw.getWidth() != width) {
+                bm=Bitmap.createBitmap(raw,0,0,width,height);
+                raw.recycle();
+            }
             ByteArrayOutputStream baos=new ByteArrayOutputStream();
             bm.compress(Bitmap.CompressFormat.JPEG,55,baos);
             byte[] bytes=baos.toByteArray();
@@ -201,6 +232,7 @@ public class RemoteService extends Service {
         try{if(display!=null)display.release();}catch(Exception ignored){}
         try{if(reader!=null)reader.close();}catch(Exception ignored){}
         try{if(projection!=null)projection.stop();}catch(Exception ignored){}
+        try{if(captureThread!=null)captureThread.quitSafely();}catch(Exception ignored){}
         pool.shutdownNow();
         super.onDestroy();
     }
