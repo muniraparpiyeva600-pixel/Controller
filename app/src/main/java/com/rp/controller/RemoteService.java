@@ -1,0 +1,182 @@
+package com.rp.controller;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.hardware.display.*;
+import android.media.*;
+import android.media.projection.*;
+import android.os.*;
+import java.io.*;
+import java.net.*;
+import java.nio.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+public class RemoteService extends Service {
+    private static final int PORT=5050, DISCOVERY=5051;
+    private MediaProjection projection;
+    private VirtualDisplay display;
+    private ImageReader reader;
+    private ServerSocket server;
+    private ExecutorService pool=Executors.newCachedThreadPool();
+    private volatile Socket client;
+    private volatile DataOutputStream out;
+    private final Set<String> allowed = Collections.synchronizedSet(new HashSet<>());
+
+    @Override public void onCreate() {
+        super.onCreate();
+        loadAllowed();
+        createChannel();
+        Notification n = new Notification.Builder(this,"lan_remote")
+                .setContentTitle("LAN Remote faol")
+                .setContentText("Ekran ulashish faol — to‘xtatish uchun ilovani oching.")
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setOngoing(true).build();
+        if(Build.VERSION.SDK_INT>=29) startForeground(10,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+        else startForeground(10,n);
+        startServer();
+    }
+
+    @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        if(intent!=null && intent.hasExtra("resultData")) {
+            int code=intent.getIntExtra("resultCode",Activity.RESULT_CANCELED);
+            Intent data=intent.getParcelableExtra("resultData");
+            if(data!=null) startCapture(code,data);
+        }
+        return START_STICKY;
+    }
+
+    private void createChannel() {
+        if(Build.VERSION.SDK_INT>=26) {
+            NotificationChannel c=new NotificationChannel("lan_remote","LAN Remote",NotificationManager.IMPORTANCE_LOW);
+            getSystemService(NotificationManager.class).createNotificationChannel(c);
+        }
+    }
+
+    private void loadAllowed() {
+        String s=getSharedPreferences("auth",0).getString("allowed","");
+        if(!s.isEmpty()) allowed.addAll(Arrays.asList(s.split(",")));
+    }
+    private void saveAllowed() {
+        getSharedPreferences("auth",0).edit().putString("allowed",String.join(",",allowed)).apply();
+    }
+
+    private void startServer() {
+        pool.execute(() -> {
+            try {
+                server=new ServerSocket(PORT);
+                while(!server.isClosed()) {
+                    Socket s=server.accept();
+                    pool.execute(() -> handleClient(s));
+                }
+            } catch(Exception ignored) {}
+        });
+        pool.execute(this::beacon);
+    }
+
+    private void beacon() {
+        try(DatagramSocket ds=new DatagramSocket()) {
+            ds.setBroadcast(true);
+            while(!isDestroyed()) {
+                String name=android.os.Build.MODEL;
+                byte[] b=("LANREMOTE|"+name).getBytes("UTF-8");
+                ds.send(new DatagramPacket(b,b.length,InetAddress.getByName("255.255.255.255"),DISCOVERY));
+                Thread.sleep(1500);
+            }
+        } catch(Exception ignored) {}
+    }
+
+    private void handleClient(Socket s) {
+        String ip=s.getInetAddress().getHostAddress();
+        try {
+            DataInputStream in=new DataInputStream(new BufferedInputStream(s.getInputStream()));
+            DataOutputStream o=new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
+            String hello=in.readUTF();
+            if(!hello.startsWith("HELLO|")) { s.close(); return; }
+
+            if(!allowed.contains(ip)) {
+                o.writeUTF("AUTH_REQUIRED"); o.flush();
+                s.close();
+                // Authorization is intentionally not automatic: the owner must add the IP
+                // from the Target screen in a later UI step.
+                return;
+            }
+
+            o.writeUTF("OK"); o.flush();
+            client=s; out=o;
+            while(!s.isClosed()) {
+                String cmd=in.readUTF();
+                handleCommand(cmd);
+            }
+        } catch(Exception ignored) {
+            try{s.close();}catch(Exception e){}
+        }
+    }
+
+    private void handleCommand(String cmd) {
+        try {
+            if(cmd.equals("BACK")) {
+                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            } else if(cmd.equals("HOME")) {
+                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
+            } else if(cmd.startsWith("TOUCH|")) {
+                String[] p=cmd.split("\\|");
+                float x=Float.parseFloat(p[1]), y=Float.parseFloat(p[2]);
+                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.tap(x,y);
+            }
+        } catch(Exception ignored) {}
+    }
+
+    private void startCapture(int code, Intent data) {
+        MediaProjectionManager mpm=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+        projection=mpm.getMediaProjection(code,data);
+        if(projection==null) return;
+        DisplayMetrics dm=getResources().getDisplayMetrics();
+        int w=Math.min(dm.widthPixels,900);
+        int h=Math.min(dm.heightPixels,1600);
+        reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,2);
+        display=projection.createVirtualDisplay("LANRemote",w,h,dm.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,null);
+        reader.setOnImageAvailableListener(r -> sendFrame(r),null);
+    }
+
+    private void sendFrame(ImageReader r) {
+        if(out==null || client==null || client.isClosed()) return;
+        Image image=null;
+        try {
+            image=r.acquireLatestImage();
+            if(image==null) return;
+            Image.Plane p=image.getPlanes()[0];
+            ByteBuffer buf=p.getBuffer();
+            int width=image.getWidth(), height=image.getHeight();
+            int pixelStride=p.getPixelStride(), rowStride=p.getRowStride();
+            int rowPadding=rowStride-pixelStride*width;
+            Bitmap bm=Bitmap.createBitmap(width+rowPadding/pixelStride,height,Bitmap.Config.ARGB_8888);
+            bm.copyPixelsFromBuffer(buf);
+            if(bm.getWidth()!=width) bm=Bitmap.createBitmap(bm,0,0,width,height);
+            ByteArrayOutputStream baos=new ByteArrayOutputStream();
+            bm.compress(Bitmap.CompressFormat.JPEG,55,baos);
+            byte[] bytes=baos.toByteArray();
+            if(bytes.length<2000000) {
+                synchronized(this) { out.writeInt(bytes.length); out.write(bytes); out.flush(); }
+            }
+            bm.recycle();
+        } catch(Exception e) {
+            try{client.close();}catch(Exception ignored){}
+            out=null; client=null;
+        } finally { if(image!=null) image.close(); }
+    }
+
+    @Override public void onDestroy() {
+        try{if(server!=null)server.close();}catch(Exception ignored){}
+        try{if(client!=null)client.close();}catch(Exception ignored){}
+        try{if(display!=null)display.release();}catch(Exception ignored){}
+        try{if(reader!=null)reader.close();}catch(Exception ignored){}
+        try{if(projection!=null)projection.stop();}catch(Exception ignored){}
+        pool.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent){ return null; }
+}
