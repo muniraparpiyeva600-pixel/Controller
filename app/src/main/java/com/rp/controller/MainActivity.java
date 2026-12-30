@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     private DataOutputStream output;
     private volatile boolean connected = false;
     private volatile long receivedFrames = 0;
+    private int remoteImageWidth = 0, remoteImageHeight = 0;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -70,7 +71,7 @@ public class MainActivity extends Activity {
         root.addView(text("🖥️ Boshqariladigan telefon", 24));
         status = text("1) Accessibility xizmatini yoqing.\n2) Keyin ekran ulashishni boshlang.", 16);
         root.addView(status);
-        Button access = button("Accessibility sozlamalarini ochish");
+        Button access = button("♿ Accessibility sozlamalarini ochish");
         root.addView(access);
         access.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         Button start = button("Ekran ulashishni boshlash");
@@ -225,12 +226,15 @@ public class MainActivity extends Activity {
         root.addView(screenView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar = new LinearLayout(this);
         Button back=button("← Back"), home=button("⌂ Home"), disconnect=button("⛔ Uzish");
+        Button recents=button("▣ Recent");
         bar.addView(back,new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(home,new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(recents,new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(disconnect,new LinearLayout.LayoutParams(0,-2,1));
         root.addView(bar);
         back.setOnClickListener(v -> send("BACK"));
         home.setOnClickListener(v -> send("HOME"));
+        recents.setOnClickListener(v -> send("RECENTS"));
         disconnect.setOnClickListener(v -> closeConnection());
         screenView.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View v, MotionEvent e) {
@@ -241,11 +245,11 @@ public class MainActivity extends Activity {
                 }
                 if (e.getAction() == MotionEvent.ACTION_UP) {
                     float dx=e.getX()-downX, dy=e.getY()-downY;
-                    float w=Math.max(1f,v.getWidth()), h=Math.max(1f,v.getHeight());
-                    float x=Math.max(0f,Math.min(1f,downX/w)), y=Math.max(0f,Math.min(1f,downY/h));
+                    float[] p1 = viewToImageNormalized(v, downX, downY);
+                    float x=p1[0], y=p1[1];
                     if (Math.abs(dx)>40 || Math.abs(dy)>40) {
-                        float x2=Math.max(0f,Math.min(1f,e.getX()/w)), y2=Math.max(0f,Math.min(1f,e.getY()/h));
-                        send("SWIPE|"+x+"|"+y+"|"+x2+"|"+y2);
+                        float[] p2 = viewToImageNormalized(v, e.getX(), e.getY());
+                        send("SWIPE|"+x+"|"+y+"|"+p2[0]+"|"+p2[1]);
                     } else {
                         send("TOUCH|"+x+"|"+y+"|CLICK");
                     }
@@ -254,6 +258,18 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+    }
+
+    private float[] viewToImageNormalized(View v, float vx, float vy) {
+        if (remoteImageWidth <= 0 || remoteImageHeight <= 0) {
+            return new float[]{Math.max(0f, Math.min(1f, vx / Math.max(1f, v.getWidth())), Math.max(0f, Math.min(1f, vy / Math.max(1f, v.getHeight())))};
+        }
+        float vw=v.getWidth(), vh=v.getHeight();
+        float scale=Math.min(vw/remoteImageWidth, vh/remoteImageHeight);
+        float dw=remoteImageWidth*scale, dh=remoteImageHeight*scale;
+        float left=(vw-dw)/2f, top=(vh-dh)/2f;
+        float x=(vx-left)/dw, y=(vy-top)/dh;
+        return new float[]{Math.max(0f,Math.min(1f,x)),Math.max(0f,Math.min(1f,y))};
     }
 
     private void receiveFrames() {
@@ -265,6 +281,8 @@ public class MainActivity extends Activity {
                 Bitmap bm=android.graphics.BitmapFactory.decodeByteArray(data,0,n);
                 if(bm==null) throw new IOException("JPEG decode failed: "+n+" bytes");
                 receivedFrames++;
+                remoteImageWidth=bm.getWidth();
+                remoteImageHeight=bm.getHeight();
                 final Bitmap frame=bm;
                 final long count=receivedFrames;
                 runOnUiThread(() -> {
