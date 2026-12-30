@@ -26,6 +26,7 @@ public class RemoteService extends Service {
     private Handler captureHandler;
     private volatile Socket client;
     private volatile DataOutputStream out;
+    private volatile long frameCount = 0;
     private final Set<String> allowed = Collections.synchronizedSet(new HashSet<>());
 
     @Override public void onCreate() {
@@ -196,6 +197,7 @@ public class RemoteService extends Service {
     }
 
     private void sendFrame(ImageReader r) {
+        // Har bir kadr JPEG sifatida yuboriladi; controller aynan shu length-prefixed formatni o‘qiydi.
         if(out==null || client==null || client.isClosed()) return;
         Image image=null;
         try {
@@ -215,6 +217,7 @@ public class RemoteService extends Service {
                     Bitmap.Config.ARGB_8888);
             raw.copyPixelsFromBuffer(buf);
             Bitmap bm = raw;
+            if (buf.remaining() < rowStride * height) { return; }
             if (raw.getWidth() != width) {
                 bm=Bitmap.createBitmap(raw,0,0,width,height);
                 raw.recycle();
@@ -222,6 +225,7 @@ public class RemoteService extends Service {
             ByteArrayOutputStream baos=new ByteArrayOutputStream();
             bm.compress(Bitmap.CompressFormat.JPEG,55,baos);
             byte[] bytes=baos.toByteArray();
+            if (bytes.length == 0) return;
             if(bytes.length > 0 && bytes.length < 2000000) {
                 DataOutputStream targetOut = out;
                 Socket targetClient = client;
@@ -230,11 +234,13 @@ public class RemoteService extends Service {
                         targetOut.writeInt(bytes.length);
                         targetOut.write(bytes);
                         targetOut.flush();
+                        frameCount++;
                     }
                 }
             }
             bm.recycle();
         } catch(Exception e) {
+            try { getSharedPreferences("debug",0).edit().putString("last_capture_error", String.valueOf(e)).apply(); } catch(Exception ignored) {}
             try{client.close();}catch(Exception ignored){}
             out=null; client=null;
         } finally { if(image!=null) image.close(); }
