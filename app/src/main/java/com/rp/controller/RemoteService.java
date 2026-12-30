@@ -217,7 +217,6 @@ public class RemoteService extends Service {
                     Bitmap.Config.ARGB_8888);
             raw.copyPixelsFromBuffer(buf);
             Bitmap bm = raw;
-            if (buf.remaining() < rowStride * height) { return; }
             if (raw.getWidth() != width) {
                 bm=Bitmap.createBitmap(raw,0,0,width,height);
                 raw.recycle();
