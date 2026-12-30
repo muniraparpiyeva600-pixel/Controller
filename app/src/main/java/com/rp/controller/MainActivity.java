@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
                 output.writeUTF("HELLO|" + getLocalIp());
                 output.flush();
                 String response = input.readUTF();
-                if (!"OK".equals(response)) throw new IOException("Target ruxsat bermadi. Target telefonda bu IP uchun "Doim ruxsat berish"ni tanlang.");
+                if (!"OK".equals(response)) throw new IOException("Target ruxsat bermadi. IP uchun doimiy ruxsat berilmagan.");
                 connected = true;
                 runOnUiThread(this::showRemoteScreen);
                 receiveFrames();
