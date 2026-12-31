@@ -145,7 +145,9 @@ public class RemoteService extends Service {
                 if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
             } else if(cmd.equals("HOME")) {
                 if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
-            } else if(cmd.equals("RECENTS")) {\n                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.recents();\n            } else if(cmd.startsWith("TOUCH|")) {
+            } else if(cmd.equals("RECENTS")) {
+                if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.recents();
+            } else if(cmd.startsWith("TOUCH|")) {
                 String[] p=cmd.split("\\|");
                 float x=Float.parseFloat(p[1]), y=Float.parseFloat(p[2]);
                 if(RemoteAccessibilityService.instance!=null) RemoteAccessibilityService.instance.tap(x,y);
