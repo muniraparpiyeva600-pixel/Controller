@@ -43,4 +43,7 @@ public class RemoteAccessibilityService extends AccessibilityService {
         GestureDescription.StrokeDescription s = new GestureDescription.StrokeDescription(p,0,300);
         dispatchGesture(new GestureDescription.Builder().addStroke(s).build(),null,null);
     }
+    public void recents() {
+        performGlobalAction(GLOBAL_ACTION_RECENTS);
+    }
 }
